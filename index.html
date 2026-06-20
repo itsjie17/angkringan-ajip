@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Menu Angkringan - Pesan Online</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h2>Selamat Datang di Angkringan</h2>
+        
+        <div class="form-group">
+            <label for="tableNumber">Nomor Meja Anda:</label>
+            <input type="number" id="tableNumber" placeholder="Masukkan nomor meja" min="1">
+        </div>
+
+        <h3>Daftar Menu</h3>
+        <div id="menu-list"></div>
+
+        <button class="btn-block" onclick="kirimPesanan()">Kirim Pesanan Ke Dapur</button>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+
+        // Konfigurasi Firebase (GANTI DENGAN MILIK ANDA)
+        const firebaseConfig = {
+         apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
+         authDomain: "ajip-qr-code.firebaseapp.com",
+         projectId: "ajip-qr-code",
+         storageBucket: "ajip-qr-code.firebasestorage.app",
+         messagingSenderId: "575671165431",
+         appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
+         measurementId: "G-XZXYTNBDMY"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Data Menu dummy yang tersedia di restoran
+        const databaseMenu = [
+            { id: 1, name: "Nasi Goreng Spesial", price: 25000 },
+            { id: 2, name: "Ayam Bakar Madu", price: 30000 },
+            { id: 3, name: "Es Teh Manis", price: 5000 },
+            { id: 4, name: "Jus Alpukat", price: 12000 }
+        ];
+
+        // Keranjang belanja lokal pelanggan
+        let cart = {};
+
+        // Menampilkan menu ke halaman
+        const menuListContainer = document.getElementById('menu-list');
+        databaseMenu.forEach(item => {
+            cart[item.id] = 0; // set awal jumlah kuantitas = 0
+            
+            const div = document.createElement('div');
+            div.className = 'menu-item';
+            div.innerHTML = `
+                <div class="menu-info">
+                    <h4>${item.name}</h4>
+                    <p>Rp ${item.price.toLocaleString('id-ID')}</p>
+                </div>
+                <div>
+                    <button class="qty-btn" onclick="updateQty(${item.id}, -1)">-</button>
+                    <span class="qty-val" id="qty-${item.id}">0</span>
+                    <button class="qty-btn add" onclick="updateQty(${item.id}, 1)">+</button>
+                </div>
+            `;
+            menuListContainer.appendChild(div);
+        });
+
+        // Fungsi menambah / mengurangi jumlah item
+        window.updateQty = (id, change) => {
+            cart[id] = Math.max(0, cart[id] + change);
+            document.getElementById(`qty-${id}`).innerText = cart[id];
+        };
+
+        // Otomatis deteksi nomor meja dari URL jika ada (?meja=3)
+        const urlParams = new URLSearchParams(window.location.search);
+        if(urlParams.has('meja')) {
+            document.getElementById('tableNumber').value = urlParams.get('meja');
+        }
+
+        // Fungsi kirim data pesanan ke Firebase Backend
+        window.kirimPesanan = async () => {
+            const tableNum = document.getElementById('tableNumber').value;
+            if(!tableNum) {
+                alert("Silakan masukkan nomor meja terlebih dahulu!");
+                return;
+            }
+
+            // Filter item yang dibeli saja (qty > 0)
+            let itemsOrdered = [];
+            let totalPrice = 0;
+
+            databaseMenu.forEach(item => {
+                if(cart[item.id] > 0) {
+                    itemsOrdered.push({
+                        name: item.name,
+                        price: item.price,
+                        qty: cart[item.id]
+                    });
+                    totalPrice += item.price * cart[item.id];
+                }
+            });
+
+            if(itemsOrdered.length === 0) {
+                alert("Anda belum memilih menu makanan/minuman!");
+                return;
+            }
+
+            try {
+                // Simpan ke Firestore
+                await addDoc(collection(db, "orders"), {
+                    tableNumber: tableNum,
+                    items: itemsOrdered,
+                    totalPrice: totalPrice,
+                    paidStatus: false, // Default: Belum bayar
+                    amountPaid: 0,
+                    change: 0,
+                    createdAt: serverTimestamp()
+                });
+
+                alert("Pesanan berhasil dikirim! Silakan tunggu hidangan Anda.");
+                // Reset form setelah sukses
+                document.getElementById('tableNumber').value = '';
+                databaseMenu.forEach(item => {
+                    cart[item.id] = 0;
+                    document.getElementById(`qty-${item.id}`).innerText = 0;
+                });
+            } catch (error) {
+                console.error("Gagal mengirim pesanan: ", error);
+                alert("Terjadi kesalahan jaringan, silakan coba lagi.");
+            }
+        };
+    </script>
+</body>
+</html>

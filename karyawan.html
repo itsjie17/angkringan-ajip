@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Karyawan & Kasir</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* REVISI: Tambahan CSS agar tampilan header meja, tanggal, dan tombol hapus lebih rapi */
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+        .order-meta {
+            font-size: 12px;
+            color: #7f8c8d;
+            margin-top: 2px;
+        }
+        .btn-delete {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 10px;
+            display: inline-block;
+        }
+        .btn-delete:hover {
+            background: #c0392b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Dashboard Pesanan Masuk</h2>
+        <div id="orders-container">Membuka koneksi data...</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+        // REVISI: Pastikan deleteDoc sudah di-import dari Firestore
+        import { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+
+        // Konfigurasi Firebase Anda
+        const firebaseConfig = {
+         apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
+         authDomain: "ajip-qr-code.firebaseapp.com",
+         projectId: "ajip-qr-code",
+         storageBucket: "ajip-qr-code.firebasestorage.app",
+         messagingSenderId: "575671165431",
+         appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
+         measurementId: "G-XZXYTNBDMY"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        const ordersContainer = document.getElementById('orders-container');
+
+        const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+        
+        onSnapshot(q, (snapshot) => {
+            ordersContainer.innerHTML = ''; 
+            
+            if (snapshot.empty) {
+                ordersContainer.innerHTML = '<p style="text-align:center;">Belum ada pesanan masuk.</p>';
+                return;
+            }
+
+            snapshot.forEach((documentSnapshot) => {
+                const orderId = documentSnapshot.id;
+                const orderData = documentSnapshot.data();
+
+                let tanggalTeks = "-";
+                if (orderData.createdAt) {
+                    const dateObj = orderData.createdAt.toDate();
+                    tanggalTeks = dateObj.toLocaleString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    }) + " WIB";
+                }
+
+                let itemsListHtml = '';
+                orderData.items.forEach(item => {
+                    itemsListHtml += `<li>${item.name} (x${item.qty})</li>`;
+                });
+
+                const statusBadge = orderData.paidStatus 
+                    ? `<span class="status-badge status-paid">Sudah Bayar</span>` 
+                    : `<span class="status-badge status-unpaid">Belum Bayar</span>`;
+
+                let kasirHtml = '';
+                if (!orderData.paidStatus) {
+                    kasirHtml = `
+                        <div class="kasir-box">
+                            <label>Uang Bayar Tunai:</label>
+                            <input type="number" id="bayar-${orderId}" placeholder="Masukkan nominal uang" oninput="hitungKembalian('${orderId}', ${orderData.totalPrice})">
+                            <p>Kembalian: <strong id="kembalian-${orderId}">Rp 0</strong></p>
+                            <button class="btn-sm" style="margin-top:8px;" onclick="prosesSelesaiBayar('${orderId}', ${orderData.totalPrice})">Konfirmasi Bayar</button>
+                        </div>
+                    `;
+                } else {
+                    // REVISI: Menambahkan tombol hapus history di dalam kasir-box pesanan yang sudah dibayar
+                    kasirHtml = `
+                        <div class="kasir-box" style="border: 1px solid #2ecc71; background: #fafdfa">
+                            <p>Uang Diterima: Rp ${orderData.amountPaid.toLocaleString('id-ID')}</p>
+                            <p>Kembalian: Rp ${orderData.change.toLocaleString('id-ID')}</p>
+                            <button class="btn-delete" onclick="hapusPesanan('${orderId}')">Hapus dari Riwayat</button>
+                        </div>
+                    `;
+                }
+
+                const card = document.createElement('div');
+                card.className = 'order-card';
+                // REVISI: Menggunakan class .order-header dan memasukkan ${tanggalTeks} agar tampil tepat di bawah nomor meja
+                card.innerHTML = `
+                    <div class="order-header">
+                        <div>
+                            <strong>Meja: ${orderData.tableNumber}</strong>
+                            <div class="order-meta">${tanggalTeks}</div>
+                        </div>
+                        ${statusBadge}
+                    </div>
+                    <ul style="padding-left: 20px; margin-top: 10px;">${itemsListHtml}</ul>
+                    <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee;">
+                    <p>Total Harus Dibayar: <strong>Rp ${orderData.totalPrice.toLocaleString('id-ID')}</strong></p>
+                    ${kasirHtml}
+                `;
+                ordersContainer.appendChild(card);
+            });
+        });
+
+        window.hitungKembalian = (orderId, totalPrice) => {
+            const uangBayar = Number(document.getElementById(`bayar-${orderId}`).value) || 0;
+            const kembalian = uangBayar - totalPrice;
+            const textKembalian = document.getElementById(`kembalian-${orderId}`);
+            
+            if(kembalian < 0) {
+                textKembalian.innerText = "Uang kurang";
+                textKembalian.style.color = "red";
+            } else {
+                textKembalian.innerText = "Rp " + kembalian.toLocaleString('id-ID');
+                textKembalian.style.color = "green";
+            }
+        };
+
+        window.prosesSelesaiBayar = async (orderId, totalPrice) => {
+            const uangBayar = Number(document.getElementById(`bayar-${orderId}`).value) || 0;
+            const kembalian = uangBayar - totalPrice;
+
+            if (uangBayar < totalPrice) {
+                alert("Pembayaran gagal. Jumlah uang tunai kurang dari total bayar!");
+                return;
+            }
+
+            try {
+                const orderRef = doc(db, "orders", orderId);
+                await updateDoc(orderRef, {
+                    paidStatus: true,
+                    amountPaid: uangBayar,
+                    change: kembalian
+                });
+                alert("Pembayaran Meja Berhasil Diperbarui!");
+            } catch (error) {
+                console.error("Gagal update pembayaran: ", error);
+                alert("Gagal memproses data.");
+            }
+        };
+
+        // REVISI: Menambahkan fungsi hapus data pesanan secara permanen dari Firebase
+        window.hapusPesanan = async (orderId) => {
+            const konfirmasi = confirm("Apakah Anda yakin ingin menghapus pesanan ini dari riwayat dashboard?");
+            if (konfirmasi) {
+                try {
+                    const orderRef = doc(db, "orders", orderId);
+                    await deleteDoc(orderRef);
+                    alert("Pesanan berhasil dihapus!");
+                } catch (error) {
+                    console.error("Gagal menghapus data: ", error);
+                    alert("Terjadi kesalahan saat menghapus data.");
+                }
+            }
+        };
+    </script>
+</body>
+</html>
