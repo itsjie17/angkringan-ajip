@@ -6,7 +6,6 @@
     <title>Dashboard Karyawan & Kasir</title>
     <link rel="stylesheet" href="style.css">
     <style>
-        /* REVISI: Tambahan CSS agar tampilan header meja, tanggal, dan tombol hapus lebih rapi */
         .order-header {
             display: flex;
             justify-content: space-between;
@@ -33,111 +32,138 @@
         .btn-delete:hover {
             background: #c0392b;
         }
+        /* Tambahan CSS Penyelaras halaman loading */
+        .loading-screen {
+            text-align: center;
+            padding: 50px 20px;
+            font-family: sans-serif;
+            color: #34495e;
+        }
     </style>
 </head>
 <body>
-    <div class="container">
+    <div class="container" id="main-content" style="display: none;">
         <h2>Dashboard Pesanan Masuk</h2>
         <div id="orders-container">Membuka koneksi data...</div>
     </div>
+    
+    <div id="loading" class="loading-screen">Memeriksa Hak Akses Karyawan...</div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
-        // REVISI: Pastikan deleteDoc sudah di-import dari Firestore
         import { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+        // REVISI KEAMANAN: Import Firebase Auth untuk proteksi halaman
+        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-auth.js";
 
-        // Konfigurasi Firebase Anda
         const firebaseConfig = {
-         apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
-         authDomain: "ajip-qr-code.firebaseapp.com",
-         projectId: "ajip-qr-code",
-         storageBucket: "ajip-qr-code.firebasestorage.app",
-         messagingSenderId: "575671165431",
-         appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
-         measurementId: "G-XZXYTNBDMY"
+            apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
+            authDomain: "ajip-qr-code.firebaseapp.com",
+            projectId: "ajip-qr-code",
+            storageBucket: "ajip-qr-code.firebasestorage.app",
+            messagingSenderId: "575671165431",
+            appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
+            measurementId: "G-XZXYTNBDMY"
         };
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        const auth = getAuth(app); // Inisialisasi Auth
 
         const ordersContainer = document.getElementById('orders-container');
+        const mainContent = document.getElementById('main-content');
+        const loadingScreen = document.getElementById('loading');
 
-        const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
-        
-        onSnapshot(q, (snapshot) => {
-            ordersContainer.innerHTML = ''; 
-            
-            if (snapshot.empty) {
-                ordersContainer.innerHTML = '<p style="text-align:center;">Belum ada pesanan masuk.</p>';
-                return;
+        // REVISI KEAMANAN: Cek status login sebelum menampilkan database toko
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // Jika user adalah karyawan resmi, tampilkan konten dashboard
+                loadingScreen.style.display = 'none';
+                mainContent.style.display = 'block';
+                jalankanDashboard();
+            } else {
+                // Jika orang luar/pembeli iseng, tendang langsung ke index.html menu utama
+                alert("Akses ditolak! Halaman ini hanya untuk Karyawan Angkringan.");
+                window.location.href = "index.html";
             }
-
-            snapshot.forEach((documentSnapshot) => {
-                const orderId = documentSnapshot.id;
-                const orderData = documentSnapshot.data();
-
-                let tanggalTeks = "-";
-                if (orderData.createdAt) {
-                    const dateObj = orderData.createdAt.toDate();
-                    tanggalTeks = dateObj.toLocaleString('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    }) + " WIB";
-                }
-
-                let itemsListHtml = '';
-                orderData.items.forEach(item => {
-                    itemsListHtml += `<li>${item.name} (x${item.qty})</li>`;
-                });
-
-                const statusBadge = orderData.paidStatus 
-                    ? `<span class="status-badge status-paid">Sudah Bayar</span>` 
-                    : `<span class="status-badge status-unpaid">Belum Bayar</span>`;
-
-                let kasirHtml = '';
-                if (!orderData.paidStatus) {
-                    kasirHtml = `
-                        <div class="kasir-box">
-                            <label>Uang Bayar Tunai:</label>
-                            <input type="number" id="bayar-${orderId}" placeholder="Masukkan nominal uang" oninput="hitungKembalian('${orderId}', ${orderData.totalPrice})">
-                            <p>Kembalian: <strong id="kembalian-${orderId}">Rp 0</strong></p>
-                            <button class="btn-sm" style="margin-top:8px;" onclick="prosesSelesaiBayar('${orderId}', ${orderData.totalPrice})">Konfirmasi Bayar</button>
-                        </div>
-                    `;
-                } else {
-                    // REVISI: Menambahkan tombol hapus history di dalam kasir-box pesanan yang sudah dibayar
-                    kasirHtml = `
-                        <div class="kasir-box" style="border: 1px solid #2ecc71; background: #fafdfa">
-                            <p>Uang Diterima: Rp ${orderData.amountPaid.toLocaleString('id-ID')}</p>
-                            <p>Kembalian: Rp ${orderData.change.toLocaleString('id-ID')}</p>
-                            <button class="btn-delete" onclick="hapusPesanan('${orderId}')">Hapus dari Riwayat</button>
-                        </div>
-                    `;
-                }
-
-                const card = document.createElement('div');
-                card.className = 'order-card';
-                // REVISI: Menggunakan class .order-header dan memasukkan ${tanggalTeks} agar tampil tepat di bawah nomor meja
-                card.innerHTML = `
-                    <div class="order-header">
-                        <div>
-                            <strong>Meja: ${orderData.tableNumber}</strong>
-                            <div class="order-meta">${tanggalTeks}</div>
-                        </div>
-                        ${statusBadge}
-                    </div>
-                    <ul style="padding-left: 20px; margin-top: 10px;">${itemsListHtml}</ul>
-                    <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee;">
-                    <p>Total Harus Dibayar: <strong>Rp ${orderData.totalPrice.toLocaleString('id-ID')}</strong></p>
-                    ${kasirHtml}
-                `;
-                ordersContainer.appendChild(card);
-            });
         });
 
+        function jalankanDashboard() {
+            const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+            
+            onSnapshot(q, (snapshot) => {
+                ordersContainer.innerHTML = ''; 
+                
+                if (snapshot.empty) {
+                    ordersContainer.innerHTML = '<p style="text-align:center;">Belum ada pesanan masuk.</p>';
+                    return;
+                }
+
+                snapshot.forEach((documentSnapshot) => {
+                    const orderId = documentSnapshot.id;
+                    const orderData = documentSnapshot.data();
+
+                    let tanggalTeks = "-";
+                    if (orderData.createdAt) {
+                        const dateObj = orderData.createdAt.toDate();
+                        tanggalTeks = dateObj.toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        }) + " WIB";
+                    }
+
+                    let itemsListHtml = '';
+                    orderData.items.forEach(item => {
+                        itemsListHtml += `<li>${item.name} (x${item.qty})</li>`;
+                    });
+
+                    const statusBadge = orderData.paidStatus 
+                        ? `<span class="status-badge status-paid">Sudah Bayar</span>` 
+                        : `<span class="status-badge status-unpaid">Belum Bayar</span>`;
+
+                    let kasirHtml = '';
+                    if (!orderData.paidStatus) {
+                        kasirHtml = `
+                            <div class="kasir-box">
+                                <label>Uang Bayar Tunai:</label>
+                                <input type="number" id="bayar-${orderId}" placeholder="Masukkan nominal uang" oninput="hitungKembalian('${orderId}', ${orderData.totalPrice})">
+                                <p>Kembalian: <strong id="kembalian-${orderId}">Rp 0</strong></p>
+                                <button class="btn-sm" style="margin-top:8px;" onclick="prosesSelesaiBayar('${orderId}', ${orderData.totalPrice})">Konfirmasi Bayar</button>
+                            </div>
+                        `;
+                    } else {
+                        kasirHtml = `
+                            <div class="kasir-box" style="border: 1px solid #2ecc71; background: #fafdfa">
+                                <p>Uang Diterima: Rp ${(orderData.amountPaid || 0).toLocaleString('id-ID')}</p>
+                                <p>Kembalian: Rp ${(orderData.change || 0).toLocaleString('id-ID')}</p>
+                                <button class="btn-delete" onclick="hapusPesanan('${orderId}')">Hapus dari Riwayat</button>
+                            </div>
+                        `;
+                    }
+
+                    const card = document.createElement('div');
+                    card.className = 'order-card';
+                    card.innerHTML = `
+                        <div class="order-header">
+                            <div>
+                                <strong>Meja: ${orderData.tableNumber}</strong>
+                                <div class="order-meta">${tanggalTeks}</div>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <ul style="padding-left: 20px; margin-top: 10px;">${itemsListHtml}</ul>
+                        <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee;">
+                        <p>Total Harus Dibayar: <strong>Rp ${orderData.totalPrice.toLocaleString('id-ID')}</strong></p>
+                        ${kasirHtml}
+                    `;
+                    ordersContainer.appendChild(card);
+                });
+            });
+        }
+
+        // Window scope functions agar bisa dibaca element HTML dinamis
         window.hitungKembalian = (orderId, totalPrice) => {
             const uangBayar = Number(document.getElementById(`bayar-${orderId}`).value) || 0;
             const kembalian = uangBayar - totalPrice;
@@ -175,7 +201,6 @@
             }
         };
 
-        // REVISI: Menambahkan fungsi hapus data pesanan secara permanen dari Firebase
         window.hapusPesanan = async (orderId) => {
             const konfirmasi = confirm("Apakah Anda yakin ingin menghapus pesanan ini dari riwayat dashboard?");
             if (konfirmasi) {
