@@ -3,138 +3,148 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Menu Angkringan - Pesan Online</title>
+    <title>Menu Angkringan Ajip</title>
     <link rel="stylesheet" href="style.css">
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f8f9fa; margin: 0; padding: 20px; }
+        .menu-container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1, h2 { text-align: center; color: #2c3e50; }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #34495e; }
+        .form-group input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .menu-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #eee; }
+        .menu-info h4 { margin: 0 0 5px 0; color: #2c3e50; }
+        .menu-info p { margin: 0; color: #27ae60; font-weight: bold; }
+        .qty-counter { display: flex; align-items: center; gap: 10px; }
+        .qty-counter button { width: 30px; height: 30px; border: none; background: #e0e0e0; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .qty-counter button:hover { background: #d5d5d5; }
+        .qty-counter span { font-weight: bold; min-width: 15px; text-align: center; }
+        .btn-order { width: 100%; padding: 14px; background: #27ae60; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 20px; transition: 0.3s; }
+        .btn-order:hover { background: #219150; }
+    </style>
 </head>
 <body>
-    <div class="container">
-        <h2>Selamat Datang di Angkringan</h2>
-        
+
+    <div class="menu-container">
+        <h1>Angkringan Ajip</h1>
+        <p style="text-align: center; color: #7f8c8d; margin-top: -10px;">Silakan pilih menu & masukkan nomor meja Anda</p>
+        <hr style="border: 0; border-top: 1px solid #eee; margin-bottom: 20px;">
+
         <div class="form-group">
-            <label for="tableNumber">Nomor Meja Anda:</label>
-            <input type="number" id="tableNumber" placeholder="Masukkan nomor meja" min="1">
+            <label for="tableNumber">Nomor Meja</label>
+            <input type="number" id="tableNumber" placeholder="Contoh: 5" min="1">
         </div>
 
-        <h3>Daftar Menu</h3>
+        <h2>Daftar Menu</h2>
         <div id="menu-list"></div>
 
-        <button class="btn-block" onclick="kirimPesanan()">Kirim Pesanan Ke Dapur</button>
+        <button class="btn-order" id="btnSendOrder">Kirim Pesanan Ke Dapur</button>
     </div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
         import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
 
-        // Konfigurasi Firebase (GANTI DENGAN MILIK ANDA)
         const firebaseConfig = {
-         apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
-         authDomain: "ajip-qr-code.firebaseapp.com",
-         projectId: "ajip-qr-code",
-         storageBucket: "ajip-qr-code.firebasestorage.app",
-         messagingSenderId: "575671165431",
-         appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
-         measurementId: "G-XZXYTNBDMY"
+            apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
+            authDomain: "ajip-qr-code.firebaseapp.com",
+            projectId: "ajip-qr-code",
+            storageBucket: "ajip-qr-code.firebasestorage.app",
+            messagingSenderId: "575671165431",
+            appId: "1:575671165431:web:e0d53bb1d98c35328b4ef2",
+            measurementId: "G-XZXYTNBDMY"
         };
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        // Data Menu dummy yang tersedia di restoran
-        const databaseMenu = [
-            { id: 1, name: "Nasi Goreng Spesial", price: 25000 },
-            { id: 2, name: "Ayam Bakar Madu", price: 30000 },
-            { id: 3, name: "Es Teh Manis", price: 5000 },
-            { id: 4, name: "Jus Alpukat", price: 12000 }
+        // Data Menu Angkringan
+        const daftarMenu = [
+            { id: "m1", name: "Nasi Kucing Usus", price: 3000 },
+            { id: "m2", name: "Nasi Kucing Sambal Teri", price: 3000 },
+            { id: "m3", name: "Sate Telur Puyuh", price: 4000 },
+            { id: "m4", name: "Sate Usus", price: 2000 },
+            { id: "m5", name: "Sate Ati Ampela", price: 3000 },
+            { id: "m6", name: "Es Teh Manis / Hangat", price: 2500 },
+            { id: "m7", name: "Wedang Jahe", price: 4000 }
         ];
 
-        // Keranjang belanja lokal pelanggan
-        let cart = {};
-
-        // Menampilkan menu ke halaman
+        const porsiPesanan = {};
         const menuListContainer = document.getElementById('menu-list');
-        databaseMenu.forEach(item => {
-            cart[item.id] = 0; // set awal jumlah kuantitas = 0
-            
-            const div = document.createElement('div');
-            div.className = 'menu-item';
-            div.innerHTML = `
+
+        // Render Menu ke HTML
+        daftarMenu.forEach(item => {
+            porsiPesanan[item.id] = 0;
+            const itemElement = document.createElement('div');
+            itemElement.className = 'menu-item';
+            itemElement.innerHTML = `
                 <div class="menu-info">
                     <h4>${item.name}</h4>
                     <p>Rp ${item.price.toLocaleString('id-ID')}</p>
                 </div>
-                <div>
-                    <button class="qty-btn" onclick="updateQty(${item.id}, -1)">-</button>
-                    <span class="qty-val" id="qty-${item.id}">0</span>
-                    <button class="qty-btn add" onclick="updateQty(${item.id}, 1)">+</button>
+                <div class="qty-counter">
+                    <button onclick="ubahQty('${item.id}', -1)">-</button>
+                    <span id="qty-${item.id}">0</span>
+                    <button onclick="ubahQty('${item.id}', 1)">+</button>
                 </div>
             `;
-            menuListContainer.appendChild(div);
+            menuListContainer.appendChild(itemElement);
         });
 
-        // Fungsi menambah / mengurangi jumlah item
-        window.updateQty = (id, change) => {
-            cart[id] = Math.max(0, cart[id] + change);
-            document.getElementById(`qty-${id}`).innerText = cart[id];
+        window.ubahQty = (id, delta) => {
+            porsiPesanan[id] = Math.max(0, porsiPesanan[id] + delta);
+            document.getElementById(`qty-${id}`).innerText = porsiPesanan[id];
         };
 
-        // Otomatis deteksi nomor meja dari URL jika ada (?meja=3)
-        const urlParams = new URLSearchParams(window.location.search);
-        if(urlParams.has('meja')) {
-            document.getElementById('tableNumber').value = urlParams.get('meja');
-        }
+        // Kirim Pesanan
+        document.getElementById('btnSendOrder').addEventListener('click', async () => {
+            const tableNumber = document.getElementById('tableNumber').value;
+            if (!tableNumber) { alert("Silakan isi Nomor Meja terlebih dahulu!"); return; }
 
-        // Fungsi kirim data pesanan ke Firebase Backend
-        window.kirimPesanan = async () => {
-            const tableNum = document.getElementById('tableNumber').value;
-            if(!tableNum) {
-                alert("Silakan masukkan nomor meja terlebih dahulu!");
-                return;
-            }
+            const itemsOrdered = [];
+            let totalBelanja = 0;
 
-            // Filter item yang dibeli saja (qty > 0)
-            let itemsOrdered = [];
-            let totalPrice = 0;
-
-            databaseMenu.forEach(item => {
-                if(cart[item.id] > 0) {
-                    itemsOrdered.push({
-                        name: item.name,
-                        price: item.price,
-                        qty: cart[item.id]
-                    });
-                    totalPrice += item.price * cart[item.id];
+            daftarMenu.forEach(menu => {
+                const qty = porsiPesanan[menu.id];
+                if (qty > 0) {
+                    itemsOrdered.push({ name: menu.name, qty: qty, price: menu.price });
+                    totalBelanja += menu.price * qty;
                 }
             });
 
-            if(itemsOrdered.length === 0) {
-                alert("Anda belum memilih menu makanan/minuman!");
-                return;
-            }
+            if (itemsOrdered.length === 0) { alert("Pilih minimal 1 menu makanan/minuman!"); return; }
 
             try {
-                // Simpan ke Firestore
+                document.getElementById('btnSendOrder').innerText = "Mengirim...";
+                document.getElementById('btnSendOrder').disabled = true;
+
                 await addDoc(collection(db, "orders"), {
-                    tableNumber: tableNum,
+                    tableNumber: tableNumber,
                     items: itemsOrdered,
-                    totalPrice: totalPrice,
-                    paidStatus: false, // Default: Belum bayar
+                    totalPrice: totalBelanja,
+                    paidStatus: false, // Default belum bayar
                     amountPaid: 0,
                     change: 0,
                     createdAt: serverTimestamp()
                 });
 
-                alert("Pesanan berhasil dikirim! Silakan tunggu hidangan Anda.");
-                // Reset form setelah sukses
+                alert("Pesanan berhasil dikirim ke dapur! Silakan tunggu hidangan Anda.");
+                
+                // Reset Form
                 document.getElementById('tableNumber').value = '';
-                databaseMenu.forEach(item => {
-                    cart[item.id] = 0;
-                    document.getElementById(`qty-${item.id}`).innerText = 0;
+                daftarMenu.forEach(menu => {
+                    porsiPesanan[menu.id] = 0;
+                    document.getElementById(`qty-${menu.id}`).innerText = 0;
                 });
+
             } catch (error) {
                 console.error("Gagal mengirim pesanan: ", error);
-                alert("Terjadi kesalahan jaringan, silakan coba lagi.");
+                alert("Terjadi gangguan jaringan, gagal mengirim data.");
+            } finally {
+                document.getElementById('btnSendOrder').innerText = "Kirim Pesanan Ke Dapur";
+                document.getElementById('btnSendOrder').disabled = false;
             }
-        };
+        });
     </script>
 </body>
 </html>
