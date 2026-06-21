@@ -3,38 +3,37 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Karyawan & Kasir</title>
+    <title>Dashboard Karyawan - Angkringan Ajip</title>
     <link rel="stylesheet" href="style.css">
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #eaedf1; margin: 0; padding: 20px; }
         .order-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
         .order-meta { font-size: 12px; color: #7f8c8d; margin-top: 2px; }
-        .btn-delete { background: #e74c3c; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: bold; margin-top: 10px; display: inline-block; }
-        .btn-delete:hover { background: #c0392b; }
+        
         .loading-screen { text-align: center; padding: 100px 20px; font-family: sans-serif; color: #2c3e50; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 2px solid #dcdde1; padding-bottom: 10px; }
-        .btn-logout { background: #7f8c8d; color: white; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; }
-        .btn-logout:hover { background: #636e72; }
+        
         #orders-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
-        .order-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid #3498db; }
-        .kasir-box { margin-top: 15px; padding: 12px; background: #f8f9fa; border-radius: 6px; border: 1px dashed #ccc; }
-        .kasir-box input { width: 100%; padding: 8px; margin-bottom: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .order-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid #e67e22; transition: 0.3s; }
+        
         .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
-        .status-unpaid { background: #ffeaa7; color: #d63031; }
-        .status-paid { background: #badc58; color: #6ab04c; }
+        .status-waiting { background: #ffeaa7; color: #d63031; }
+        .status-accepted { background: #badc58; color: #6ab04c; }
+
+        .btn-terima { width: 100%; padding: 10px; background: #27ae60; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: 0.3s; }
+        .btn-terima:hover { background: #219150; }
+        
+        .btn-delete { width: 100%; padding: 10px; background: #e74c3c; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: 0.3s; }
+        .btn-delete:hover { background: #c0392b; }
+        
+        .box-info { margin-top: 15px; padding: 10px; text-align: center; background: #f1f2f6; border-radius: 6px; font-size: 13px; font-weight: bold; color: #2f3542; border: 1px solid #ced6e0; }
     </style>
 </head>
 <body>
 
-    <div id="loading" class="loading-screen">
-        <h3>Memeriksa Otoritas Karyawan...</h3>
-        <p>Mohon tunggu sebentar.</p>
-    </div>
-
-    <div class="container" id="main-content" style="display: none;">
+    <div class="container">
         <div class="top-bar">
-            <h2>Dashboard Pesanan Masuk</h2>
-            <button class="btn-logout" id="btnLogout">Keluar (Logout)</button>
+            <h2>Dashboard Pesanan Masuk (Dapur)</h2>
         </div>
         <div id="orders-container">Menghubungkan ke server database...</div>
     </div>
@@ -42,7 +41,6 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
         import { getFirestore, collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
-        import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBjBN3ddcd8DrduMSn-YHO0Teh31aqhjj4",
@@ -56,31 +54,10 @@
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
-        const auth = getAuth(app);
-
-        const mainContent = document.getElementById('main-content');
-        const loadingScreen = document.getElementById('loading');
         const ordersContainer = document.getElementById('orders-container');
 
-        // --- VALIDASI PENJAGA GERBANG ---
-        onAuthStateChanged(auth, (user) => {
-            if (user) {
-                // Sesi valid, buka gembok visual dan jalankan database
-                loadingScreen.style.display = 'none';
-                mainContent.style.display = 'block';
-                jalankanDashboard();
-            } else {
-                // Tidak terautentikasi / pembeli bypass link, tendang langsung ke login
-                window.location.href = "login.html";
-            }
-        });
-
-        // Tombol Keluar Akun
-        document.getElementById('btnLogout').addEventListener('click', () => {
-            if(confirm("Apakah Anda ingin keluar dari akun dashboard kasir?")) {
-                signOut(auth).then(() => { window.location.href = "login.html"; });
-            }
-        });
+        // Langsung panggil fungsi database tanpa validasi Auth Login
+        jalankanDashboard();
 
         function jalankanDashboard() {
             const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
@@ -89,7 +66,7 @@
                 ordersContainer.innerHTML = '';
                 
                 if (snapshot.empty) {
-                    ordersContainer.innerHTML = '<p style="grid-column: 1/-1; text-align:center;">Belum ada antrean pesanan.</p>';
+                    ordersContainer.innerHTML = '<p style="grid-column: 1/-1; text-align:center;">Belum ada antrean pesanan dari meja.</p>';
                     return;
                 }
 
@@ -109,33 +86,33 @@
                         itemsHtml += `<li>${item.name} (x${item.qty})</li>`;
                     });
 
+                    // Menggunakan properti paidStatus sebagai flag "Pesanan Diterima"
+                    // false = Menunggu, true = Pesanan Diterima
                     const statusBadge = orderData.paidStatus 
-                        ? `<span class="status-badge status-paid">LUNAS</span>` 
-                        : `<span class="status-badge status-unpaid">BELUM BAYAR</span>`;
+                        ? `<span class="status-badge status-accepted">DITERIMA</span>` 
+                        : `<span class="status-badge status-waiting">MENUNGGU</span>`;
 
-                    let kasirHtml = '';
+                    let aksiHtml = '';
                     if (!orderData.paidStatus) {
-                        kasirHtml = `
-                            <div class="kasir-box">
-                                <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">Uang Bayar:</label>
-                                <input type="number" id="bayar-${orderId}" placeholder="Nominal Tunai" oninput="hitungKembalian('${orderId}', ${orderData.totalPrice})">
-                                <p style="margin: 5px 0 0 0; font-size:13px;">Kembalian: <strong id="kembalian-${orderId}">Rp 0</strong></p>
-                                <button class="btn-sm" style="margin-top:8px; width:100%; padding:6px; background:#27ae60; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;" onclick="prosesSelesaiBayar('${orderId}', ${orderData.totalPrice})">Konfirmasi Lunas</button>
-                            </div>
-                        `;
+                        // Jika belum diterima, tampilkan tombol konfirmasi
+                        aksiHtml = `<button class="btn-terima" onclick="terimaPesanan('${orderId}')">✔️ Pesanan Diterima</button>`;
                     } else {
-                        kasirHtml = `
-                            <div class="kasir-box" style="border: 1px solid #2ecc71; background: #fafdfa">
-                                <p style="margin:4px 0; font-size:13px;">Uang Diterima: Rp ${(orderData.amountPaid || 0).toLocaleString('id-ID')}</p>
-                                <p style="margin:4px 0; font-size:13px;">Kembalian: Rp ${(orderData.change || 0).toLocaleString('id-ID')}</p>
-                                <button class="btn-delete" style="width:100%;" onclick="hapusPesanan('${orderId}')">Hapus dari Riwayat</button>
-                            </div>
+                        // Jika sudah diterima, ganti jadi teks info dan tombol hapus riwayat jika meja sudah kosong
+                        aksiHtml = `
+                            <div class="box-info">Sedang Diproses Dapur</div>
+                            <button class="btn-delete" onclick="hapusPesanan('${orderId}')">🗑️ Selesai / Hapus Riwayat</button>
                         `;
                     }
 
                     const card = document.createElement('div');
                     card.className = 'order-card';
-                    if(orderData.paidStatus) card.style.borderTop = '4px solid #2ecc71';
+                    
+                    // Ganti warna border atas berdasarkan status pemrosesan dapur
+                    if(orderData.paidStatus) {
+                        card.style.borderTop = '4px solid #2ecc71';
+                    } else {
+                        card.style.borderTop = '4px solid #f1c40f';
+                    }
                     
                     card.innerHTML = `
                         <div class="order-header">
@@ -147,52 +124,33 @@
                         </div>
                         <ul style="padding-left: 20px; margin-top: 10px; font-size:14px;">${itemsHtml}</ul>
                         <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee;">
-                        <p style="margin:0; font-size:15px;">Total Tagihan: <strong>Rp ${orderData.totalPrice.toLocaleString('id-ID')}</strong></p>
-                        ${kasirHtml}
+                        <p style="margin:0; font-size:15px;">Total Belanja: <strong>Rp ${orderData.totalPrice.toLocaleString('id-ID')}</strong></p>
+                        ${aksiHtml}
                     `;
                     ordersContainer.appendChild(card);
                 });
             });
         }
 
-        // Kalkulasi, Update, dan Hapus Operasional Lokal
-        window.hitungKembalian = (orderId, totalPrice) => {
-            const uangBayar = Number(document.getElementById(`bayar-${orderId}`).value) || 0;
-            const kembalian = uangBayar - totalPrice;
-            const textKembalian = document.getElementById(`kembalian-${orderId}`);
-            
-            if(kembalian < 0) {
-                textKembalian.innerText = "Uang kurang";
-                textKembalian.style.color = "red";
-            } else {
-                textKembalian.innerText = "Rp " + kembalian.toLocaleString('id-ID');
-                textKembalian.style.color = "green";
-            }
-        };
-
-        window.prosesSelesaiBayar = async (orderId, totalPrice) => {
-            const uangBayar = Number(document.getElementById(`bayar-${orderId}`).value) || 0;
-            const kembalian = uangBayar - totalPrice;
-
-            if (uangBayar < totalPrice) { alert("Pembayaran ditolak. Nominal tunai kurang!"); return; }
-
+        // Fungsi Tombol Mengubah Status Pesanan Menjadi Diterima
+        window.terimaPesanan = async (orderId) => {
             try {
                 await updateDoc(doc(db, "orders", orderId), {
-                    paidStatus: true,
-                    amountPaid: uangBayar,
-                    change: kembalian
+                    paidStatus: true // Diubah ke true agar tanda status berubah jadi LUNAS/DITERIMA
                 });
             } catch (error) {
-                alert("Gagal memproses validasi transaksi.");
+                console.error(error);
+                alert("Gagal memperbarui status pesanan.");
             }
         };
 
+        // Fungsi Tombol Menghapus Antrean Pesanan yang Sudah Selesai Makan/Pulang
         window.hapusPesanan = async (orderId) => {
-            if (confirm("Apakah Anda yakin ingin menghapus data ini dari riwayat permanen?")) {
+            if (confirm("Hapus pesanan ini dari antrean dashboard dapur?")) {
                 try {
                     await deleteDoc(doc(db, "orders", orderId));
                 } catch (error) {
-                    alert("Gagal menghapus entri riwayat.");
+                    alert("Gagal menghapus data.");
                 }
             }
         };
